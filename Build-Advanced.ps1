@@ -21,8 +21,8 @@
     certificates and anything under a data folder. The build fails if one would end up in the zip.
 
 .EXAMPLE
-    .\Build-Advanced.ps1 -Version 2.0.0-preview.2 -Publish
-    .\Build-Advanced.ps1 -Version 2.0.0-preview.2 -SkipPublish     # reuse deploy\package, no upload
+    .\Build-Advanced.ps1 -Version 2.0.0 -Publish
+    .\Build-Advanced.ps1 -Version 2.0.0 -SkipPublish     # reuse deploy\package, no upload
 #>
 [CmdletBinding()]
 param(
@@ -109,8 +109,10 @@ if ($Publish) {
     & gh release view $tag --repo $Repository *> $null
     if ($LASTEXITCODE -eq 0) { & gh release upload $tag $zipPath --repo $Repository }
     else {
-        & gh release create $tag $zipPath --repo $Repository --title "Shield360 Endpoint Advanced $Version" --prerelease --latest=false `
-            --notes "Shield360 Endpoint Advanced $Version (preview). Install steps: https://shield360.biz/advanced/`n`nSHA-256: $sha"
+        # A version with a suffix (2.0.1-rc.1) is a pre-release; a plain version (2.0.0) is the latest release.
+        $stage = if ($Version -like '*-*') { @('--prerelease', '--latest=false') } else { @('--latest') }
+        & gh release create $tag $zipPath --repo $Repository --title "Shield360 Endpoint Advanced $Version" @stage `
+            --notes "Shield360 Endpoint Advanced $Version. Install steps: https://shield360.biz/advanced/`n`nSHA-256: $sha"
     }
     if ($LASTEXITCODE) { throw 'The GitHub release upload failed' }
     Write-Host "Published $($latest.url). Now upload advanced\ (the site) so the page points at it." -ForegroundColor Green

@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Downloads and installs Shield360 Endpoint Advanced (preview) from shield360.biz.
+    Downloads and installs Shield360 Endpoint Advanced from shield360.biz.
 
 .DESCRIPTION
     1. Reads the current release from shield360.biz/advanced/download/latest.json.
@@ -64,7 +64,7 @@ function Install-Shield360Advanced {
     function Step($text) { Write-Host "  > $text" -ForegroundColor Cyan }
 
     Write-Host ''
-    Write-Host '  Shield360 Endpoint Advanced (preview) - server installer' -ForegroundColor DarkYellow
+    Write-Host '  Shield360 Endpoint Advanced - server installer' -ForegroundColor DarkYellow
     Write-Host ''
 
     if (-not $CheckOnly) {
