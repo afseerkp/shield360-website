@@ -1,29 +1,49 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Builds the files served from https://shield360.biz/download/.
+    Builds the files served from https://shield360.biz/download/ (the standard edition).
 
 .DESCRIPTION
-    Packages the server and agent into download\shield360-endpoint-<version>-<fingerprint>.zip,
-    copies the agent scripts for offline download, and writes latest.json and
-    SHA256SUMS.txt. install.ps1 reads latest.json to find and verify the package.
+    Packages the standard edition's Node server and agent into
+    download\shield360-endpoint-<version>-<fingerprint>.zip, copies the agent scripts for offline
+    download, and writes latest.json and SHA256SUMS.txt. install.ps1 reads latest.json to find and
+    verify the package.
 
-    Never packaged: server\config.json (enrollment token, TLS passphrase),
-    server\data\ (database, admin password, certificates, definitions) and node_modules.
+    The Node server is no longer on the shield360 repository's main branch. Its files come from a
+    git ref (by default the standard-v1.12.0 tag) of the repository this folder sits in, taken with
+    git archive. Only committed files are packaged, so never server\config.json (enrollment token,
+    TLS passphrase), server\data\ (database, admin password, certificates, definitions) or
+    node_modules. For a standard edition fix, branch from the tag, commit, tag the new version and
+    pass that tag with -Ref.
 
-    Run it after every release, then upload the whole Website folder.
+    Run it after every standard edition release, then upload the whole Website folder.
 
 .EXAMPLE
     .\Build-Downloads.ps1
+
+.EXAMPLE
+    .\Build-Downloads.ps1 -Ref standard-v1.12.1
 #>
 [CmdletBinding()]
-param()
+param(
+    # Tag or commit of the shield360 repository to build the standard edition from.
+    [string]$Ref = 'standard-v1.12.0'
+)
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
-$root = Split-Path $PSScriptRoot -Parent
+$repo = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $PSScriptRoot 'download'
+
+# The committed files at $Ref, extracted to a temporary folder that the package is built from.
+$root = Join-Path ([IO.Path]::GetTempPath()) 'shield360-standard-build'
+$archive = "$root.zip"
+if (Test-Path $root) { Remove-Item $root -Recurse -Force }
+& git -C $repo archive --format=zip -o $archive "$Ref^{commit}" -- README.md TESTING.md agent server
+if ($LASTEXITCODE) { throw "git archive of '$Ref' failed in $repo" }
+[IO.Compression.ZipFile]::ExtractToDirectory($archive, $root)
+Remove-Item $archive -Force
 $version = (Get-Content (Join-Path $root 'server\package.json') -Raw | ConvertFrom-Json).version
 
 $include = @(
@@ -74,6 +94,7 @@ elseif ($keep) { Remove-Item $keep -Force }
 Copy-Item (Join-Path $root 'agent\*.ps1') (Join-Path $out 'agent')
 # Served as https://shield360.biz/uninstall.ps1 (irm ... | iex), next to install.ps1.
 Copy-Item (Join-Path $root 'server\Uninstall-Shield360Server.ps1') (Join-Path $PSScriptRoot 'uninstall.ps1') -Force
+Remove-Item $root -Recurse -Force
 
 $sums = Get-ChildItem $out -File -Recurse | Sort-Object FullName | ForEach-Object {
     $rel = $_.FullName.Substring($out.Length + 1).Replace('\', '/')
