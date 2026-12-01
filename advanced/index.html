@@ -172,11 +172,12 @@
           </div>
           <div>
             <h3>With HTTPS</h3>
-            <p>Without a certificate the server listens on plain HTTP, which is only suitable for a first look.</p>
+            <p>Without a certificate the server listens on plain HTTP, which is only suitable for a first look. This makes a certificate on the server and switches it to HTTPS, on a new install or an existing one. Then trust the <code>server.cer</code> it saves on each PC that opens the console or runs an agent.</p>
             <div class="code">
               <button class="copy" data-copy="cmd-https" aria-label="Copy command">Copy</button>
-<pre id="cmd-https">&amp; ([scriptblock]::Create((irm https://shield360.biz/advanced/install.ps1))) -Port 8443 -CertificatePath C:\certs\shield360.pfx -CertificatePassword ...</pre>
+<pre id="cmd-https">&amp; ([scriptblock]::Create((irm https://shield360.biz/advanced/install.ps1))) -SelfSignedCertificate</pre>
             </div>
+            <p>With a certificate from your own CA instead: <code style="white-space:nowrap">-CertificatePath C:\certs\shield360.pfx -CertificatePassword ...</code></p>
           </div>
           <div>
             <h3>Check first</h3>

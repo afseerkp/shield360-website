@@ -30,6 +30,12 @@
     & ([scriptblock]::Create((irm https://shield360.biz/advanced/install.ps1))) -Port 8443 -CertificatePath C:\certs\shield360.pfx -CertificatePassword ...
 
 .EXAMPLE
+    & ([scriptblock]::Create((irm https://shield360.biz/advanced/install.ps1))) -SelfSignedCertificate
+
+    Switches the server (new or existing) to HTTPS with a certificate made on this server. Copy the
+    server.cer it saves to each PC that opens the console or runs an agent, and trust it there.
+
+.EXAMPLE
     & ([scriptblock]::Create((irm https://shield360.biz/advanced/install.ps1))) -CheckOnly
 #>
 [CmdletBinding()]
@@ -42,6 +48,11 @@ param(
     [int]$Port,
     [string]$CertificatePath,
     [string]$CertificatePassword,
+    # Make a certificate for this server (its name, full domain name and any -DnsName) and serve HTTPS with it.
+    # An upgrade that already has a certificate keeps it.
+    [switch]$SelfSignedCertificate,
+    # Extra names for -SelfSignedCertificate, such as a DNS alias agents use: -DnsName shield360.corp.local
+    [string[]]$DnsName,
     # Where the server goes; the default is "Program Files\Shield360 Server".
     [string]$InstallDir,
     # Keep the services running as SYSTEM instead of their own low-privilege accounts.
@@ -54,7 +65,7 @@ param(
 # Everything runs inside a function so that a failure stops the installer
 # without closing the caller's window (this script is usually run through iex).
 function Install-Shield360Advanced {
-    param($Connection, $InstallPostgreSql, $Port, $CertificatePath, $CertificatePassword, $InstallDir, $RunAsLocalSystem, $CheckOnly, $BaseUrl)
+    param($Connection, $InstallPostgreSql, $Port, $CertificatePath, $CertificatePassword, $SelfSignedCertificate, $DnsName, $InstallDir, $RunAsLocalSystem, $CheckOnly, $BaseUrl)
 
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
@@ -74,6 +85,7 @@ function Install-Shield360Advanced {
         }
         if (-not [Environment]::Is64BitOperatingSystem) { throw 'Shield360 Endpoint Advanced needs 64-bit Windows.' }
         if ($CertificatePath -and -not (Test-Path $CertificatePath)) { throw "Certificate not found: $CertificatePath" }
+        if ($SelfSignedCertificate -and $CertificatePath) { throw 'Give either -SelfSignedCertificate or -CertificatePath, not both.' }
 
         # This installer runs through iex, which the execution policy does not block, but the .ps1 it
         # calls below is blocked under the Windows default 'Restricted' policy. Allow scripts for this
@@ -90,6 +102,7 @@ function Install-Shield360Advanced {
     # An existing installation: where -InstallDir says, the default folder, or where an early preview put it.
     $places = @($InstallDir, (Join-Path $env:ProgramFiles 'Shield360 Server'), (Join-Path $env:ProgramFiles 'Shield360')) | Where-Object { $_ }
     $settings = $places | ForEach-Object { Join-Path $_ 'api\appsettings.Production.json' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+    $wasHttps = $settings -and [bool](Get-Content $settings -Raw | ConvertFrom-Json).Kestrel.Endpoints.Https.Certificate.Path
     if (-not $CheckOnly -and -not $Connection -and -not $InstallPostgreSql) {
         if ($settings) {
             $Connection = (Get-Content $settings -Raw | ConvertFrom-Json).ConnectionStrings.Shield360
@@ -163,6 +176,44 @@ function Install-Shield360Advanced {
         if (-not (Test-Path $installer)) { throw 'The package has no Install-Shield360Server.ps1. Nothing was installed.' }
         Get-ChildItem $extract -Recurse -File | Unblock-File
 
+        # ---- HTTPS certificate -------------------------------------------------------
+        # Made only after the package checked out, so a failed download leaves nothing behind.
+        $newCert = $null
+        if ($SelfSignedCertificate -and $wasHttps) {
+            Step 'Upgrade: keeping the HTTPS certificate already configured'
+        } elseif ($SelfSignedCertificate) {
+            Step 'Making an HTTPS certificate for this server'
+            $certDir = Join-Path $env:ProgramData 'Shield360 Server\certificate'
+            New-Item -ItemType Directory $certDir -Force | Out-Null
+            # Administrators and SYSTEM only: the .pfx holds the private key. The server installer then
+            # gives the server's own account read access to the .pfx alone.
+            $acl = New-Object Security.AccessControl.DirectorySecurity
+            $acl.SetAccessRuleProtection($true, $false)
+            foreach ($sid in 'S-1-5-32-544', 'S-1-5-18') {
+                $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule (
+                    (New-Object Security.Principal.SecurityIdentifier $sid), 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
+            }
+            Set-Acl -Path $certDir -AclObject $acl
+
+            $names = @($env:COMPUTERNAME)
+            try { $names += [Net.Dns]::GetHostEntry($env:COMPUTERNAME).HostName } catch { }
+            $names = @($names + $DnsName | Where-Object { $_ } | ForEach-Object { $_.Trim().ToLowerInvariant() } | Select-Object -Unique)
+            $cert = New-SelfSignedCertificate -DnsName $names -CertStoreLocation Cert:\LocalMachine\My -KeyExportPolicy Exportable `
+                -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(5) -FriendlyName 'Shield360 Server'
+
+            $bytes = New-Object byte[] 24
+            [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+            $CertificatePassword = [Convert]::ToBase64String($bytes)
+            $CertificatePath = Join-Path $certDir 'server.pfx'
+            Export-PfxCertificate -Cert $cert -FilePath $CertificatePath -Password (ConvertTo-SecureString $CertificatePassword -AsPlainText -Force) | Out-Null
+            $cerPath = Join-Path $certDir 'server.cer'
+            Export-Certificate -Cert $cert -FilePath $cerPath | Out-Null
+            # Trusted here too, so a browser on this server opens the console without a warning.
+            Import-Certificate -FilePath $cerPath -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+            $newCert = @{ Names = $names; Cer = $cerPath; Expires = $cert.NotAfter }
+            Write-Host "    For $($names -join ', '), valid until $($cert.NotAfter.ToString('yyyy-MM-dd'))"
+        }
+
         Step 'Installing'
         $installArgs = @{ PackageDir = (Join-Path $extract 'package') }
         if ($Port) { $installArgs.Port = $Port }
@@ -186,6 +237,26 @@ function Install-Shield360Advanced {
     } else {
         Write-Host '  Done. Sign in with the account above; you will be asked to set your own password.' -ForegroundColor Green
     }
+    if ($newCert) {
+        $installed = $places | ForEach-Object { Join-Path $_ 'api\appsettings.Production.json' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+        $listen = if ($installed) { [string](Get-Content $installed -Raw | ConvertFrom-Json).Kestrel.Endpoints.Https.Url }
+        $portNow = if ($listen -match ':(\d+)/?$') { $Matches[1] } else { '8080' }
+        $address = "https://$($newCert.Names[0].ToUpperInvariant()):$portNow"
+        Write-Host ''
+        Write-Host "  HTTPS is on: $address" -ForegroundColor Green
+        Write-Host "  The certificate is made by this server, so other PCs don't trust it yet. Copy"
+        Write-Host "    $($newCert.Cer)"
+        Write-Host '  to each PC that opens the console or runs an agent, and run there (elevated):'
+        Write-Host '    Import-Certificate -FilePath .\server.cer -CertStoreLocation Cert:\LocalMachine\Root'
+        if ($settings) {
+            Write-Host "  Then in the console, set Settings > server address to $address."
+            Write-Host '  Agents already enrolled keep calling http:// until their address changes too. On each of them, after'
+            Write-Host '  trusting server.cer, change "serverUrl" to https:// in C:\ProgramData\Shield360\config.json.'
+        }
+    } elseif (-not $CertificatePath -and -not $wasHttps) {
+        Write-Host '  To serve the console over HTTPS, run the installer again with -SelfSignedCertificate,'
+        Write-Host '  or with -CertificatePath and -CertificatePassword for a certificate from your own CA.'
+    }
     Write-Host '  To remove it later, download the package and run .\Install-Shield360Server.ps1 -Uninstall.'
     Write-Host ''
 }
@@ -193,7 +264,7 @@ function Install-Shield360Advanced {
 $previousPolicy = Get-ExecutionPolicy -Scope Process
 try {
     Install-Shield360Advanced -Connection $Connection -InstallPostgreSql $InstallPostgreSql -Port $Port -CertificatePath $CertificatePath -CertificatePassword $CertificatePassword `
-        -InstallDir $InstallDir -RunAsLocalSystem $RunAsLocalSystem -CheckOnly $CheckOnly -BaseUrl $BaseUrl
+        -SelfSignedCertificate $SelfSignedCertificate -DnsName $DnsName -InstallDir $InstallDir -RunAsLocalSystem $RunAsLocalSystem -CheckOnly $CheckOnly -BaseUrl $BaseUrl
 } finally {
     # Put the session's policy back so the caller's window behaves as before.
     try { Set-ExecutionPolicy -Scope Process -ExecutionPolicy $previousPolicy -Force -ErrorAction Stop } catch { }
