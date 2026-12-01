@@ -43,7 +43,7 @@
     links.classList.remove("open");
   }));
 
-  const sections = $$("a", links).map((a) => $(a.getAttribute("href"))).filter(Boolean);
+  const sections = $$('a[href^="#"]', links).map((a) => $(a.getAttribute("href"))).filter(Boolean);
   const navObs = new IntersectionObserver((entries) => {
     entries.forEach((e) => {
       if (!e.isIntersecting) return;

@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shield360 Endpoint — Pricing</title>
+  <meta name="description" content="Shield360 Endpoint costs 25 USD per endpoint per year. Every feature included, self-hosted, with a 30-day free trial for 25 endpoints.">
+  <meta name="theme-color" content="#0a0b0d">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@700&family=Geist:wght@300..800&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css?v=20261120">
+  <style>
+    .adv-top { border-bottom: 1px solid var(--line); }
+    .adv-top .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; gap: 16px; }
+    .adv-top nav { display: flex; align-items: center; gap: 20px; font-size: 15px; color: var(--muted); }
+    .adv-top nav a:hover { color: var(--text); }
+
+    .pr-hero { padding: 88px 0 40px; }
+    .pr-hero h1 { font-size: clamp(36px, 5.4vw, 64px); letter-spacing: -.04em; line-height: 1.02; max-width: 16ch; }
+
+    .plan { display: grid; grid-template-columns: 1.1fr 1fr; gap: 0; margin-top: 24px; border: 1px solid rgba(47,116,255,.3); border-radius: var(--radius); background: #0a0d14; overflow: hidden; }
+    .plan-main { padding: 40px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 18px; }
+    .plan-name { font: 500 13px var(--mono); color: var(--accent); text-transform: uppercase; letter-spacing: .1em; }
+    .price { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+    .price .amt { font-size: clamp(64px, 9vw, 104px); font-weight: 600; letter-spacing: -.05em; line-height: 1; font-variant-numeric: tabular-nums; }
+    .price .amt sup { font-size: .4em; vertical-align: .9em; margin-right: 2px; color: var(--muted); font-weight: 500; }
+    .price .per { color: var(--muted); font-size: 17px; line-height: 1.4; }
+    .plan-main .sub { color: var(--muted); font-size: 15px; }
+    .plan-ctas { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; padding-top: 8px; }
+    .plan-inc { padding: 40px; background: var(--panel); }
+    .plan-inc h2 { font-size: 17px; }
+    .plan-inc ul { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+    .plan-inc li { position: relative; padding-left: 28px; color: var(--muted); font-size: 15px; }
+    .plan-inc li b { color: var(--text); font-weight: 500; }
+    .plan-inc li::before { content: ""; position: absolute; left: 2px; top: 6px; width: 12px; height: 7px; border-left: 2px solid var(--good); border-bottom: 2px solid var(--good); transform: rotate(-45deg); }
+
+    .est { margin-top: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 20px 24px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel); }
+    .est label { color: var(--muted); font-size: 15px; }
+    .est input { width: 120px; height: 40px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 10px; background: #07080a; color: var(--text); font: 500 16px var(--mono); }
+    .est input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .est output { font: 500 16px var(--mono); color: var(--text); }
+    .est output b { color: var(--accent-2); font-weight: 500; }
+
+    .adv { padding: 56px 0; border-top: 1px solid var(--line); margin-top: 56px; }
+    .adv + .adv { margin-top: 0; }
+    .adv h2 { font-size: clamp(26px, 3vw, 36px); letter-spacing: -.03em; }
+    .adv > .wrap > p { margin-top: 14px; color: var(--muted); max-width: 680px; }
+    .facts { margin-top: 24px; display: grid; grid-template-columns: 220px 1fr; border-top: 1px solid var(--line); max-width: 900px; }
+    .facts dt, .facts dd { margin: 0; padding: 14px 0; border-bottom: 1px solid var(--line); }
+    .facts dt { color: var(--muted); font-size: 15px; }
+    .facts dd { font-size: 15px; }
+    .adv .faq-list { margin-top: 24px; max-width: 900px; }
+    .adv-foot { padding: 32px 0 48px; border-top: 1px solid var(--line); color: var(--dim); font-size: 14px; }
+
+    @media (max-width: 860px) {
+      .plan { grid-template-columns: 1fr; }
+      .plan-main { border-right: 0; border-bottom: 1px solid var(--line); }
+      .plan-main, .plan-inc { padding: 28px 22px; }
+      .facts { grid-template-columns: 1fr; }
+      .facts dt { padding-bottom: 0; border-bottom: 0; }
+      .pr-hero { padding: 56px 0 28px; }
+      .adv-top nav .hide-sm { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="adv-top">
+    <div class="wrap">
+      <a href="/" class="brand" aria-label="Shield360 home">
+        <img class="brand-mark" src="/assets/logo-mark.svg" alt="" width="28" height="28">
+        <span><span class="wordmark">Shield<b>360</b></span></span>
+      </a>
+      <nav aria-label="Primary">
+        <a href="/" class="hide-sm">Product</a>
+        <a href="/advanced/" class="hide-sm">Advanced</a>
+        <a href="/#deploy" class="btn btn-primary btn-sm">Start free trial</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="pr-hero">
+      <div class="wrap">
+        <span class="eyebrow">Pricing</span>
+        <h1>One price. <span class="serif">Every endpoint.</span></h1>
+        <p class="lead">No tiers, no add‑ons, no per‑feature charges. Pay for the Windows PCs and servers you protect, and run everything on your own server.</p>
+
+        <div class="plan">
+          <div class="plan-main">
+            <span class="plan-name">Shield360 Endpoint</span>
+            <div class="price">
+              <span class="amt"><sup>$</sup>25</span>
+              <span class="per">USD per endpoint<br>per year</span>
+            </div>
+            <p class="sub">Billed annually. One endpoint is one enrolled Windows PC or server.</p>
+            <div class="plan-ctas">
+              <a class="btn btn-primary" href="mailto:sales@shield360.biz?subject=Shield360%20license%20quote&amp;body=Number%20of%20endpoints%3A%20%0AServer%20ID%20(from%20the%20console%27s%20License%20page)%3A%20">Buy licenses</a>
+              <a class="btn btn-ghost" href="/#deploy">Start a free trial</a>
+            </div>
+          </div>
+          <div class="plan-inc">
+            <h2>Everything included</h2>
+            <ul>
+              <li><b>Agent and self‑hosted server.</b> Your data never leaves your network.</li>
+              <li><b>All protection layers</b> and central policies, with report‑only piloting.</li>
+              <li><b>Automatic isolation</b> and one‑click response actions.</li>
+              <li><b>Virus definition updates</b> mirrored to every endpoint.</li>
+              <li><b>Alerts</b> that raise and resolve themselves.</li>
+              <li><b>Every update</b> released during your term.</li>
+              <li><b>Email support</b> from <a class="text-link" href="mailto:sales@shield360.biz">sales@shield360.biz</a>.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="est">
+          <label for="est-n">How many endpoints?</label>
+          <input id="est-n" type="number" min="1" max="100000" step="1" value="100" inputmode="numeric">
+          <output id="est-out" for="est-n" aria-live="polite">100 × $25 = <b>$2,500</b> per year</output>
+        </div>
+      </div>
+    </section>
+
+    <section class="adv">
+      <div class="wrap">
+        <h2>How licensing works</h2>
+        <p>A license is a small signed file that you install on the console's License page. It works offline; there is no license server to reach.</p>
+        <dl class="facts">
+          <dt>Free trial</dt><dd>30 days for up to 25 endpoints, with every feature. No card, no sign‑up: just install the server.</dd>
+          <dt>Seats</dt><dd>Each enrolled endpoint uses one seat. Removing an endpoint frees its seat, and a reinstalled machine re‑enrolls without using another.</dd>
+          <dt>Your server</dt><dd>The license is locked to your server's Server ID, shown on the License page. Send it with your order.</dd>
+          <dt>Renewal</dt><dd>The console warns you 30 days before expiry, and you have a 14‑day grace period after it.</dd>
+          <dt>If it lapses</dt><dd>Endpoints stay protected. Policies, monitoring, alerts and response actions keep working; only new enrollments and configuration changes pause until a valid license is installed.</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section class="adv">
+      <div class="wrap">
+        <h2>Pricing questions</h2>
+        <div class="faq-list">
+          <details>
+            <summary>How do I buy?</summary>
+            <p>Email <a class="text-link" href="mailto:sales@shield360.biz?subject=Shield360%20license%20quote">sales@shield360.biz</a> with the number of endpoints and your Server ID. We send a quote and an invoice, and your license file once it's paid.</p>
+          </details>
+          <details>
+            <summary>Can I add endpoints during the year?</summary>
+            <p>Yes. Email sales with the new total and we send a quote and an updated license with the extra seats.</p>
+          </details>
+          <details>
+            <summary>Are there discounts for large or multi‑year orders?</summary>
+            <p>Talk to us. Write to <a class="text-link" href="mailto:sales@shield360.biz?subject=Shield360%20volume%20pricing">sales@shield360.biz</a> for volume or multi‑year pricing.</p>
+          </details>
+          <details>
+            <summary>Do prices include tax?</summary>
+            <p>No. Prices are in US dollars and exclude any sales tax or VAT that applies where you are.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="adv-foot">
+    <div class="wrap">Shield360 Endpoint · Pricing · served from shield360.biz</div>
+  </footer>
+
+  <script>
+    (function () {
+      var input = document.getElementById('est-n');
+      var out = document.getElementById('est-out');
+      var fmt = new Intl.NumberFormat('en-US');
+      function update() {
+        var n = Math.floor(Number(input.value));
+        if (!isFinite(n) || n < 1) {
+          out.textContent = 'Enter a number of endpoints';
+          return;
+        }
+        out.innerHTML = fmt.format(n) + ' × $25 = <b>$' + fmt.format(n * 25) + '</b> per year';
+      }
+      input.addEventListener('input', update);
+    })();
+  </script>
+</body>
+</html>
