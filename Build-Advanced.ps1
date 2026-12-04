@@ -106,11 +106,13 @@ Write-Host "Built $zipName ($([math]::Round($zipItem.Length / 1MB, 1)) MB, $($fi
 
 if ($Publish) {
     # An earlier build of the same version keeps its file: a cached latest.json may still point at it.
-    & gh release view $tag --repo $Repository *> $null
+    # "release not found" goes to stderr, which Windows PowerShell 5.1 turns into a terminating error under 'Stop'.
+    & { $ErrorActionPreference = 'Continue'; & gh release view $tag --repo $Repository *> $null }
     if ($LASTEXITCODE -eq 0) { & gh release upload $tag $zipPath --repo $Repository }
     else {
         # A version with a suffix (2.0.1-rc.1) is a pre-release; a plain version (2.0.0) is the latest release.
-        $stage = if ($Version -like '*-*') { @('--prerelease', '--latest=false') } else { @('--latest') }
+        # @() keeps a single flag an array: as a bare string, @stage would splat it one character at a time.
+        $stage = @(if ($Version -like '*-*') { '--prerelease', '--latest=false' } else { '--latest' })
         & gh release create $tag $zipPath --repo $Repository --title "Shield360 Endpoint Advanced $Version" @stage `
             --notes "Shield360 Endpoint Advanced $Version. Install steps: https://shield360.biz/advanced/`n`nSHA-256: $sha"
     }
