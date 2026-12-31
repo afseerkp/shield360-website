@@ -8,24 +8,6 @@
   const clock = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
   const announce = (msg) => { const s = $("#sr-status"); s.textContent = ""; setTimeout(() => { s.textContent = msg; }, 50); };
 
-  // Decorative tickers run only while on screen, the tab is visible and the visitor hasn't paused them.
-  let paused = false;
-  const ambient = (el, fn, ms) => {
-    if (reduced || !el) return;
-    let seen = false;
-    new IntersectionObserver(([e]) => { seen = e.isIntersecting; }).observe(el);
-    setInterval(() => { if (seen && !paused && !document.hidden) fn(); }, ms);
-  };
-  const motionBtn = $("#motion-toggle");
-  motionBtn.addEventListener("click", () => {
-    paused = !paused;
-    motionBtn.setAttribute("aria-pressed", paused);
-    motionBtn.setAttribute("aria-label", paused ? "Resume animations" : "Pause animations");
-    document.body.classList.toggle("motion-paused", paused);
-    $$("svg").forEach((s) => (paused ? s.pauseAnimations?.() : s.unpauseAnimations?.()));
-    announce(paused ? "Animations paused" : "Animations resumed");
-  });
-
   /* ---------------- nav ---------------- */
   const nav = $("#nav");
   const onScroll = () => nav.classList.toggle("scrolled", scrollY > 12);
@@ -52,35 +34,6 @@
   }, { rootMargin: "-45% 0px -50% 0px" });
   sections.forEach((s) => navObs.observe(s));
 
-  /* ---------------- reveal ---------------- */
-  const revObs = new IntersectionObserver((entries) => {
-    entries.forEach((e) => {
-      if (!e.isIntersecting) return;
-      const el = e.target;
-      const siblings = [...el.parentElement.children].filter((c) => c.classList.contains("reveal"));
-      el.style.transitionDelay = Math.min(siblings.indexOf(el), 6) * 70 + "ms";
-      el.classList.add("in");
-      revObs.unobserve(el);
-    });
-  }, { threshold: 0.12, rootMargin: "0px 0px -40px 0px" });
-  $$(".reveal").forEach((el) => revObs.observe(el));
-
-  /* ---------------- counters ---------------- */
-  const cntObs = new IntersectionObserver((entries) => {
-    entries.forEach((e) => {
-      if (!e.isIntersecting) return;
-      const el = e.target, to = +el.dataset.count, t0 = performance.now(), dur = 1400;
-      const step = (t) => {
-        const p = Math.min((t - t0) / dur, 1);
-        el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3)));
-        if (p < 1) requestAnimationFrame(step);
-      };
-      reduced ? (el.textContent = to) : requestAnimationFrame(step);
-      cntObs.unobserve(el);
-    });
-  }, { threshold: 0.5 });
-  $$("[data-count]").forEach((el) => cntObs.observe(el));
-
   /* ---------------- hero console ---------------- */
   const hosts = [
     { h: "DC-01", os: "Server 2022", cpu: 22, st: "ok" },
@@ -95,60 +48,18 @@
     const row = document.createElement("div");
     row.className = "c-row";
     row.innerHTML = `<span class="host">${r.h}</span><span>${r.os}</span><span>Defender</span><span><span class="bar"><i style="width:${r.cpu}%"></i></span></span><span class="st ${r.st}">${stLabel[r.st]}</span>`;
-    r.el = row; r.bar = $(".bar i", row); r.stEl = $(".st", row);
     table.appendChild(row);
   });
 
   const N = 48;
-  let cpu = Array.from({ length: N }, (_, i) => 30 + 14 * Math.sin(i / 5) + rand(-6, 6));
-  let mem = Array.from({ length: N }, (_, i) => 55 + 6 * Math.sin(i / 9) + rand(-2, 2));
+  const cpu = Array.from({ length: N }, (_, i) => 30 + 14 * Math.sin(i / 5) + rand(-6, 6));
+  const mem = Array.from({ length: N }, (_, i) => 55 + 6 * Math.sin(i / 9) + rand(-2, 2));
   const toPath = (arr) => arr.map((v, i) => `${i ? "L" : "M"}${(i / (N - 1)) * 400},${90 - v * 0.85}`).join(" ");
-  const drawSpark = () => {
-    const p = toPath(cpu);
-    $("#spark-cpu").setAttribute("d", p);
-    $("#spark-cpu-area").setAttribute("d", p + " L400,90 L0,90 Z");
-    $("#spark-mem").setAttribute("d", toPath(mem));
-  };
-  drawSpark();
+  const p = toPath(cpu);
+  $("#spark-cpu").setAttribute("d", p);
+  $("#spark-cpu-area").setAttribute("d", p + " L400,90 L0,90 Z");
+  $("#spark-mem").setAttribute("d", toPath(mem));
 
-  const kOnline = $("#k-online");
-  let secs = 0;
-  const tickConsole = () => {
-    cpu.shift(); cpu.push(Math.max(8, Math.min(92, cpu[cpu.length - 1] + rand(-9, 9))));
-    mem.shift(); mem.push(Math.max(40, Math.min(80, mem[mem.length - 1] + rand(-3, 3))));
-    drawSpark();
-    hosts.forEach((r) => { r.cpu = Math.max(4, Math.min(96, r.cpu + rand(-12, 12))); r.bar.style.width = r.cpu + "%"; });
-    secs = (secs + 3) % 60;
-    $("#c-ago").textContent = secs < 4 ? "just now" : secs + "s ago";
-    const on = 239 + Math.round(rand(0, 4));
-    if (kOnline.textContent !== String(on)) {
-      kOnline.textContent = on;
-      kOnline.classList.add("flash");
-      setTimeout(() => kOnline.classList.remove("flash"), 500);
-    }
-  };
-  ambient($("#hero-console"), tickConsole, 3000);
-
-  // rotating float alert
-  const alerts = [
-    ["Brute-force blocked", "185.220.101.42 · 47 failed RDP logons"],
-    ["Signatures updated", "1.421.882.0 · 248 / 248 endpoints"],
-    ["ASR rule blocked", "LSASS credential theft · SQL-PROD-02"],
-    ["Firewall re-enabled", "Public profile restored · WS-HR-12"],
-  ];
-  let ai = 0;
-  const fc = $("#fc-alert");
-  ambient(fc, () => {
-    ai = (ai + 1) % alerts.length;
-    fc.style.transition = "opacity .3s"; fc.style.opacity = 0;
-    setTimeout(() => {
-      $("b", fc).textContent = alerts[ai][0];
-      $("small", fc).textContent = alerts[ai][1];
-      $(".sev", fc).style.background = ai === 0 || ai === 2 ? "" : "var(--good)";
-      $(".sev", fc).style.boxShadow = ai === 0 || ai === 2 ? "" : "0 0 0 4px rgba(61,220,132,.18)";
-      fc.style.opacity = 1;
-    }, 300);
-  }, 4200);
 
   /* ---------------- visibility tabs ---------------- */
   const tile = (k, v, cls = "") => `<div class="va-tile ${cls}"><span>${k}</span><b>${v}</b></div>`;
@@ -156,51 +67,51 @@
   const meter = (k, v) => `<div class="va-tile"><span>${k} · ${v}%</span><div class="va-meter"><i style="width:${v}%"></i></div></div>`;
   const TABS = {
     overview: {
-      t: "Your whole estate at a glance",
-      d: "Endpoint counts, online and offline, percent protected and alerts grouped by severity — with the machines that need attention surfaced first.",
-      l: ["Online / offline in real time", "Protection coverage across the fleet", "Alerts grouped by severity", "Needs‑attention shortlist"],
+      t: "All your machines on one page",
+      d: "Endpoint counts, online and offline, percent protected and alerts grouped by severity, with the machines that need attention at the top.",
+      l: ["Online / offline in real time", "Protection coverage across the fleet", "Alerts grouped by severity", "Needs-attention shortlist"],
       a: `<div class="va-grid">${tile("Endpoints", "248")}${tile("Protected", "99.2%", "acc")}${tile("Offline", "7")}${tile("Critical alerts", "1")}</div>
           ${row("Needs attention", "WS-HR-12 · pending security updates")}${row("Needs attention", "LAB-03 · offline 2h 14m")}${row("Needs attention", "WS-MKT-04 · no BitLocker")}`,
     },
     endpoints: {
       t: "Search, filter, act",
-      d: "A searchable list with filters for servers, workstations, offline and at‑risk machines. Live CPU, memory, disk, AV status, alerts and last‑seen time on every row.",
-      l: ["Filter: servers · workstations · offline · at‑risk", "Live CPU, memory and disk", "AV status and alert count per machine", "Matched by MachineGuid — history survives reinstall"],
-      a: `${row("DC-01", "CPU 22% · MEM 48% · seen 12s")}${row("SQL-PROD-02", "CPU 64% · MEM 81% · seen 8s")}${row("WS-FIN-07", "CPU 31% · MEM 52% · seen 41s")}${row("WS-HR-12", "CPU 12% · MEM 37% · seen 3s")}${row("LAB-03", "offline · seen 2h ago")}${row("FS-01", "CPU 41% · DISK 91% ⚠")}`,
+      d: "A searchable list with filters for servers, workstations, offline and at-risk machines. Live CPU, memory, disk, AV status, alerts and last-seen time on every row.",
+      l: ["Filter: servers · workstations · offline · at-risk", "Live CPU, memory and disk", "AV status and alert count per machine", "Matched by MachineGuid, so history survives a reinstall"],
+      a: `${row("DC-01", "CPU 22% · MEM 48% · seen 12s")}${row("SQL-PROD-02", "CPU 64% · MEM 81% · seen 8s")}${row("WS-FIN-07", "CPU 31% · MEM 52% · seen 41s")}${row("WS-HR-12", "CPU 12% · MEM 37% · seen 3s")}${row("LAB-03", "offline · seen 2h ago")}${row("FS-01", "CPU 41% · DISK 91%")}`,
     },
     system: {
-      t: "Everything about the machine",
-      d: "OS and build, domain, logged‑on users (console and RDP), hardware, serial number, last boot, a 24‑hour performance chart and every disk.",
-      l: ["OS, build and domain", "Logged‑on users — console and RDP", "Hardware, serial and last boot", "24‑hour CPU / memory / disk history"],
+      t: "The machine itself",
+      d: "OS and build, domain, logged-on users (console and RDP), hardware, serial number, last boot, a 24-hour performance chart and every disk.",
+      l: ["OS, build and domain", "Logged-on users, console and RDP", "Hardware, serial and last boot", "24-hour CPU / memory / disk history"],
       a: `${row("OS", "Windows Server 2022 · 20348.2762")}${row("Domain", "CORP.LOCAL")}${row("Users", "corp\\a.khan (RDP) · corp\\svc_sql")}${row("Hardware", "Dell PowerEdge R650 · 64 GB")}${row("Last boot", "14 days ago")}<div class="va-grid">${meter("C:", 62)}${meter("D:", 91)}</div>`,
     },
     security: {
-      t: "Security posture, setting by setting",
-      d: "Defender real‑time, tamper protection, signature age and mode. Third‑party AV, threat detections, firewall profiles, BitLocker, failed logons, UAC, RDP/NLA and local administrators.",
+      t: "Security settings, one by one",
+      d: "Defender real-time, tamper protection, signature age and mode. Third-party AV, threat detections, firewall profiles, BitLocker, failed logons, UAC, RDP/NLA and local administrators.",
       l: ["Defender status, mode and signature age", "Firewall profiles and BitLocker", "Failed logons and local admins", "UAC and RDP / NLA configuration"],
       a: `<div class="va-grid">${tile("Real-time", "On", "acc")}${tile("Tamper", "On", "acc")}${tile("Signatures", "2h old")}${tile("Failed logons", "3 / h")}</div>${row("Firewall", "Domain ✓ · Private ✓ · Public ✓")}${row("BitLocker", "C: encrypted · XTS-AES 256")}${row("RDP", "Enabled · NLA required")}`,
     },
     inventory: {
-      t: "Know what's installed — and what's open",
+      t: "What's installed and what's open",
       d: "Installed software, hotfixes, pending Windows Updates, stopped automatic services, listening ports and shared folders.",
       l: ["Installed software and hotfixes", "Pending Windows Updates", "Stopped automatic services", "Listening ports and shared folders"],
       a: `${row("Software", "184 packages")}${row("Hotfixes", "KB5044281 · KB5043936 · +41")}${row("Pending updates", "2 security · 1 optional")}${row("Listening", "tcp/135 · 445 · 1433 · 3389 · 5985")}${row("Shares", "ADMIN$ · C$ · Finance")}${row("Stopped auto", "gupdate · MapsBroker")}`,
     },
     actions: {
-      t: "One click, the safe way",
-      d: "Refresh inventory, Defender quick or full scan, update signatures, list processes and connections, restart with a 2‑minute warning to users — or cancel it.",
-      l: ["Quick or full Defender scan", "Update signatures on demand", "List processes and connections", "Restart with 2‑minute user warning"],
-      a: `<div class="va-btn run"><span>Defender quick scan</span><span>running · 38%</span></div><div class="va-btn"><span>Update signatures</span><span>ready</span></div><div class="va-btn"><span>Refresh inventory</span><span>ready</span></div><div class="va-btn"><span>List processes</span><span>ready</span></div><div class="va-btn"><span>List connections</span><span>ready</span></div><div class="va-btn"><span>Restart (2‑min warning)</span><span>ready</span></div>`,
+      t: "Actions you can run remotely",
+      d: "Refresh inventory, Defender quick or full scan, update signatures, list processes and connections, restart with a 2-minute warning to users, or cancel it.",
+      l: ["Quick or full Defender scan", "Update signatures on demand", "List processes and connections", "Restart with 2-minute user warning"],
+      a: `<div class="va-btn run"><span>Defender quick scan</span><span>running · 38%</span></div><div class="va-btn"><span>Update signatures</span><span>ready</span></div><div class="va-btn"><span>Refresh inventory</span><span>ready</span></div><div class="va-btn"><span>List processes</span><span>ready</span></div><div class="va-btn"><span>List connections</span><span>ready</span></div><div class="va-btn"><span>Restart (2-min warning)</span><span>ready</span></div>`,
     },
     alerts: {
       t: "Raised and resolved automatically",
-      d: "Alerts open when a condition is detected and close themselves when it clears. Acknowledge with one button — no stale queue to clean up.",
-      l: ["Auto‑raise and auto‑resolve", "Acknowledge with one click", "Severity: critical · high · warning · info", "Thresholds tunable in config.json"],
-      a: `${row("<span class='badge crit'>critical</span>", "Threat detected · WS-FIN-07")}${row("<span class='badge high'>high</span>", "Failed‑logon spike · DC-01")}${row("<span class='badge warn'>warning</span>", "Disk ≥ 90% · FS-01")}${row("<span class='badge info'>info</span>", "Restart pending · WS-HR-12")}${row("<span class='badge' style='color:var(--good)'>resolved</span>", "Firewall profile disabled · 4m")}`,
+      d: "Alerts open when a condition is detected and close themselves when it clears. You can acknowledge them with one button.",
+      l: ["Auto-raise and auto-resolve", "Acknowledge with one click", "Severity: critical · high · warning · info", "Thresholds tunable in config.json"],
+      a: `${row("<span class='badge crit'>critical</span>", "Threat detected · WS-FIN-07")}${row("<span class='badge high'>high</span>", "Failed-logon spike · DC-01")}${row("<span class='badge warn'>warning</span>", "Disk ≥ 90% · FS-01")}${row("<span class='badge info'>info</span>", "Restart pending · WS-HR-12")}${row("<span class='badge' style='color:var(--good)'>resolved</span>", "Firewall profile disabled · 4m")}`,
     },
     audit: {
-      t: "Every action, on the record",
-      d: "Logins, failed logins, actions, enrollments and token rotations — a complete trail of who did what, and when.",
+      t: "A record of every action",
+      d: "Logins, failed logins, actions, enrollments and token rotations, with who did what and when.",
       l: ["Admin logins and failed attempts", "Every remote action issued", "Enrollments and removals", "Enrollment token rotations"],
       a: `<div class="va-mono"><b>09:42:11</b> admin · login · 10.0.4.20</div><div class="va-mono"><b>09:43:02</b> admin · action quick-scan → WS-FIN-07</div><div class="va-mono"><b>09:47:55</b> agent · enrolled SQL-PROD-02</div><div class="va-mono"><b>10:01:18</b> unknown · <span style="color:var(--bad)">failed login</span> · 10.0.9.71</div><div class="va-mono"><b>10:12:40</b> admin · rotated enrollment token</div><div class="va-mono"><b>10:15:03</b> admin · release-isolation → WS-FIN-07</div>`,
     },
@@ -231,42 +142,18 @@
   });
   setTab("overview");
 
-  /* ---------------- bento extras ---------------- */
+  /* ---------------- protection extras ---------------- */
   const asr = $("#asr-grid");
   const asrState = ["", "", "", "audit", "", "", "", "", "off", "", "", "audit", "", "", "", "", ""];
   asrState.forEach((s) => { const i = document.createElement("i"); if (s) i.className = s; asr.appendChild(i); });
 
   const bf = $("#bf-log");
-  const ips = ["185.220.101.42", "45.155.205.11", "91.240.118.7", "203.0.113.54", "193.32.162.9", "10.0.4.20"];
-  const pushBf = () => {
-    const ip = ips[Math.floor(Math.random() * ips.length)];
-    const allow = ip.startsWith("10.");
+  [["185.220.101.42", "blocked · 47 fails"], ["45.155.205.11", "blocked · 63 fails"], ["10.0.4.20", "allowlisted"], ["91.240.118.7", "blocked · 28 fails"]].forEach(([ip, what]) => {
     const d = document.createElement("div");
-    if (allow) d.className = "allow";
-    d.innerHTML = `<span>${ip}</span><b>${allow ? "allowlisted" : "blocked · " + Math.round(rand(20, 90)) + " fails"}</b>`;
-    bf.prepend(d);
-    while (bf.children.length > 5) bf.lastChild.remove();
-  };
-  for (let i = 0; i < 5; i++) pushBf();
-  ambient(bf, pushBf, 2600);
-
-  $$("[data-glow]").forEach((c) => c.addEventListener("pointermove", (e) => {
-    const r = c.getBoundingClientRect();
-    c.style.setProperty("--mx", e.clientX - r.left + "px");
-    c.style.setProperty("--my", e.clientY - r.top + "px");
-  }));
-
-  // self-heal countdown (accelerated: 15 simulated seconds per real second)
-  const C = 2 * Math.PI * 52, prog = $("#sh-prog"), shMin = $("#sh-min");
-  prog.style.strokeDasharray = C;
-  let left = 900;
-  const shTick = () => {
-    left -= 15;
-    if (left <= 0) left = 900;
-    shMin.textContent = `${pad(Math.floor(left / 60))}:${pad(left % 60)}`;
-    prog.style.strokeDashoffset = C * (1 - left / 900);
-  };
-  ambient(prog, shTick, 1000);
+    if (what === "allowlisted") d.className = "allow";
+    d.innerHTML = `<span>${ip}</span><b>${what}</b>`;
+    bf.append(d);
+  });
 
   /* ---------------- isolation demo ---------------- */
   const svgNS = "http://www.w3.org/2000/svg";
@@ -329,7 +216,7 @@
   const later = (ms, fn) => timers.push(setTimeout(fn, reduced ? 0 : ms));
   const run = () => {
     runBtn.disabled = true;
-    later(0, () => { addLog("Defender: Ransom:Win32/Test blocked — C:\\Users\\Public\\inv.exe", "e"); nodeEls.fin.classList.add("bad"); card.classList.add("alarm"); setState("Compromise detected", "bad"); });
+    later(0, () => { addLog("Defender: Ransom:Win32/Test blocked, C:\\Users\\Public\\inv.exe", "e"); nodeEls.fin.classList.add("bad"); card.classList.add("alarm"); setState("Compromise detected", "bad"); });
     later(900, () => { addLog("trigger: ransomware activity blocked → isolate", "e"); lat1.setAttribute("opacity", 1); lat2.setAttribute("opacity", 1); });
     later(1900, () => {
       addLog("firewall: block all in/out (IPv4 + IPv6) except Shield360", "o");
@@ -367,7 +254,7 @@
   const SITE = "https://shield360.biz";
   const SERVER_CMDS = {
     quick: {
-      d: "In an elevated PowerShell on your Windows Server. Installs Node.js if needed, verifies the download, enables HTTPS and starts the server.",
+      d: "Run it on the server. It installs Node.js if needed, verifies the download, turns on HTTPS and starts the server.",
       c: `<span class="c-k">irm</span> ${SITE}/install.ps1 <span class="c-f">|</span> <span class="c-k">iex</span>`,
     },
     options: {
@@ -375,7 +262,7 @@
       c: `<span class="c-f">&amp;</span> ([scriptblock]::Create((<span class="c-k">irm</span> ${SITE}/install.ps1))) \`\n  -DnsName shield360.corp.local, shield360 \`\n  -InstallDir 'C:\\Shield360 Endpoint' -Port 8443`,
     },
     manual: {
-      d: "Download the package below, extract it on the server, then run the two scripts from an elevated PowerShell.",
+      d: "Download the package below, extract it on the server, then run the two scripts.",
       c: `<span class="c-c">cd "C:\\Shield360 Endpoint\\server"</span>\n<span class="c-k">.\\New-Shield360Certificate.ps1</span> -DnsName shield360.corp.local\n<span class="c-k">.\\Install-Shield360Server.ps1</span>`,
     },
   };
@@ -399,27 +286,29 @@
     $("#dl-sha").textContent = rel.sha256;
   }
 
+  // Same form as the console's Deploy agent page: a plain .\script is blocked by Windows' default execution policy.
+  const RUN = '<span class="c-k">powershell</span> -NoProfile -ExecutionPolicy Bypass';
   const CMDS = {
     one: {
-      d: "Paste the one‑line command from the Deploy page into an elevated prompt. URL and token are pre‑filled.",
-      c: `<span class="c-k">iwr</span> 'https://shield360.corp.local:8443/download/Install-Shield360Agent.ps1' \`\n  -UseBasicParsing -OutFile $env:TEMP\\s360-install.ps1\n<span class="c-f">&amp;</span> $env:TEMP\\s360-install.ps1 \`\n  -ServerUrl 'https://shield360.corp.local:8443' -EnrollToken '&lt;token&gt;'`,
+      d: "The console's Deploy agent page gives you this command with your server address and token filled in. Run it on the PC.",
+      c: `<span class="c-k">iwr</span> 'https://shield360.corp.local:8443/download/Install-Shield360Agent.ps1' \`\n  -UseBasicParsing -OutFile "$env:TEMP\\s360-install.ps1"\n${RUN} \`\n  -File "$env:TEMP\\s360-install.ps1" \`\n  -ServerUrl 'https://shield360.corp.local:8443' \`\n  -EnrollToken '&lt;token&gt;'`,
     },
     offline: {
-      d: "Download the three .ps1 files from the console or the Downloads panel below, then run the installer with your certificate.",
-      c: `<span class="c-k">.\\Install-Shield360Agent.ps1</span> \`\n  -ServerUrl https://shield360.corp.local:8443 \`\n  -EnrollToken &lt;token&gt; \`\n  -CertificateFile .\\server.cer`,
+      d: "Download the three agent files from the console or from Downloads below, put them in one folder with the server's certificate, and run this there.",
+      c: `${RUN} \`\n  -File .\\Install-Shield360Agent.ps1 \`\n  -ServerUrl 'https://shield360.corp.local:8443' \`\n  -EnrollToken '&lt;token&gt;' -CertificateFile .\\server.cer`,
     },
     gpo: {
-      d: "Put the three files on a share readable by Domain Computers and use this as a startup script. Intune, SCCM or any RMM tool can run the same command.",
-      c: `<span class="c-c"># Computer Configuration › Scripts › Startup</span>\n<span class="c-k">powershell.exe</span> -NoProfile -ExecutionPolicy Bypass \`\n  -File "\\\\fileserver\\share\\Shield360\\Install-Shield360Agent.ps1" \`\n  -ServerUrl "https://shield360.corp.local:8443" -EnrollToken "&lt;token&gt;"`,
+      d: "Put the three agent files on a share that Domain Computers can read, and use this as a computer startup script in Group Policy. Intune, SCCM and RMM tools can run the same line.",
+      c: `<span class="c-k">powershell.exe</span> -NoProfile -ExecutionPolicy Bypass -File "\\\\fileserver\\share\\Shield360\\Install-Shield360Agent.ps1" -ServerUrl "https://shield360.corp.local:8443" -EnrollToken "&lt;token&gt;"`,
     },
   };
   segment("#seg-srv", "#seg-srv-desc", "#s1", SERVER_CMDS, "quick");
   segment("#seg", "#seg-desc", "#s2", CMDS, "one");
 
   $$(".copy").forEach((btn) => btn.addEventListener("click", async () => {
-    const text = $("#" + btn.dataset.copy).innerText;
+    const text = $("#" + btn.dataset.copy).textContent;
     try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; announce("Command copied to clipboard"); }
-    catch { btn.textContent = "Select & copy"; announce("Copy failed. Select the command and copy it manually"); }
+    catch { btn.textContent = "Copy failed"; announce("Copy failed. Select the command and copy it manually"); }
     btn.classList.add("done");
     setTimeout(() => { btn.textContent = "Copy"; btn.classList.remove("done"); }, 1800);
   }));

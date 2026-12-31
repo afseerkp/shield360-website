@@ -257,7 +257,7 @@ function Install-Shield360Advanced {
         Write-Host '  To serve the console over HTTPS, run the installer again with -SelfSignedCertificate,'
         Write-Host '  or with -CertificatePath and -CertificatePassword for a certificate from your own CA.'
     }
-    Write-Host '  To remove it later, download the package and run .\Install-Shield360Server.ps1 -Uninstall.'
+    Write-Host '  To remove it later: irm https://shield360.biz/advanced/uninstall.ps1 | iex'
     Write-Host ''
 }
 
