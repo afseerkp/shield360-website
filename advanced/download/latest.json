@@ -1,8 +1,8 @@
 {
-    "version":  "2.0.7",
-    "file":  "shield360-advanced-2.0.7-23137e0a.zip",
-    "url":  "https://github.com/afseerkp/shield360-website/releases/download/advanced-2.0.7/shield360-advanced-2.0.7-23137e0a.zip",
-    "size":  144951136,
-    "sha256":  "23137e0aac91401cb6651602917ed2b6935f76ea6d58433169db51dbd8a65d3c",
-    "released":  "2026-12-31"
+  "version": "2.0.8",
+  "file": "shield360-advanced-2.0.8-032dc309.zip",
+  "url": "https://github.com/afseerkp/shield360-website/releases/download/advanced-2.0.8/shield360-advanced-2.0.8-032dc309.zip",
+  "size": 149409654,
+  "sha256": "032dc3091be08470f43642da9ae82d54233f9ab6d98ba4d877bdecaf5bad6624",
+  "released": "2027-01-01"
 }
