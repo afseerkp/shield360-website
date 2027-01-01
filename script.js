@@ -254,11 +254,11 @@
   const SITE = "https://shield360.biz";
   const SERVER_CMDS = {
     quick: {
-      d: "Run it on the server. It installs Node.js if needed, verifies the download, turns on HTTPS and starts the server.",
+      d: "Run it on the server and choose: 1 for the Standard edition, 2 for Advanced, 3 to uninstall. It verifies every download and starts the server.",
       c: `<span class="c-k">irm</span> ${SITE}/install.ps1 <span class="c-f">|</span> <span class="c-k">iex</span>`,
     },
     options: {
-      d: "Pass the DNS names for the HTTPS certificate, a different folder or port. Add -NoTls to skip the certificate.",
+      d: "For the Standard edition, without the menu. Pass the DNS names for the HTTPS certificate, a different folder or port. Add -NoTls to skip the certificate.",
       c: `<span class="c-f">&amp;</span> ([scriptblock]::Create((<span class="c-k">irm</span> ${SITE}/install.ps1))) \`\n  -DnsName shield360.corp.local, shield360 \`\n  -InstallDir 'C:\\Shield360 Endpoint' -Port 8443`,
     },
     manual: {

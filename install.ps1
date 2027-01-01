@@ -1,9 +1,15 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Downloads and installs the Shield360 Endpoint management server from shield360.biz.
+    Installs, upgrades or uninstalls the Shield360 Endpoint management server, Standard or Advanced edition.
 
 .DESCRIPTION
+    Without options it shows a menu: install or upgrade the Standard edition, install or upgrade the Advanced
+    edition, or uninstall the server. Advanced and uninstalling run their own script from shield360.biz
+    (advanced/install.ps1, uninstall.ps1 or advanced/uninstall.ps1), which can also be run directly.
+
+    With any option below, or where no one can answer (a service or -NonInteractive), there is no menu and it
+    installs or upgrades the Standard edition:
     1. Checks for Node.js 22.13+ (installs the LTS with winget if it is missing).
     2. Downloads the latest server package and verifies its SHA-256 checksum.
     3. Extracts it to -InstallDir. On upgrade, config.json and the data folder are kept.
@@ -30,6 +36,127 @@ param(
     [switch]$SkipNodeInstall,
     [string]$BaseUrl = 'https://shield360.biz'
 )
+
+# What is on this computer. An edition counts as installed only with its program files or service in place.
+function Get-Shield360State {
+    $state = @{ Standard = $null; Advanced = $null; AdvancedSettings = $false }
+
+    $task = Get-ScheduledTask -TaskName 'Shield360 Server' -TaskPath '\Shield360\' -ErrorAction SilentlyContinue
+    $folders = @($(if ($task) { $task.Actions[0].WorkingDirectory }), (Join-Path $env:SystemDrive 'Shield360 Endpoint\server'))
+    $server = $folders | Where-Object { $_ -and (Test-Path (Join-Path $_ 'src\server.js')) } | Select-Object -First 1
+    if ($server) {
+        $version = try { (Get-Content (Join-Path $server 'package.json') -Raw | ConvertFrom-Json).version } catch { '' }
+        $state.Standard = @{ Version = $version; Folder = Split-Path $server -Parent }
+    }
+
+    $service = Get-CimInstance Win32_Service -Filter "Name = 'Shield360Server'" -ErrorAction SilentlyContinue
+    if ($service) {
+        $exe = if ($service.PathName -match '^"?(.+?\.exe)') { $Matches[1] }
+        $version = if ($exe -and (Test-Path $exe)) { (Get-Item $exe).VersionInfo.ProductVersion }
+        $state.Advanced = @{ Version = $version; Folder = $(if ($exe) { Split-Path (Split-Path $exe -Parent) -Parent }) }
+    }
+    # Also left behind when the server was uninstalled but its settings kept; installing again then reuses them.
+    foreach ($folder in @($state.Advanced.Folder, (Join-Path $env:ProgramFiles 'Shield360 Server'), (Join-Path $env:ProgramFiles 'Shield360'))) {
+        if ($folder -and (Test-Path (Join-Path $folder 'api\appsettings.Production.json'))) { $state.AdvancedSettings = $true }
+    }
+    $state
+}
+
+function Test-Shield360Admin {
+    $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+    $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+# Asks until the answer matches, and gives up after a few tries so that closed input can't loop forever.
+function Read-Shield360Answer([string]$Question, [string]$Pattern, [string]$Default) {
+    for ($i = 0; $i -lt 5; $i++) {
+        $answer = ([string](Read-Host "  $Question")).Trim()
+        if (-not $answer) { $answer = $Default }
+        if ($answer -match $Pattern) { return $answer }
+        Write-Host '  That is not one of the choices.' -ForegroundColor Yellow
+    }
+    throw 'No valid answer. Nothing was changed.'
+}
+
+# Runs another script of this website. $Marker is a name the real script contains, so an error page is never run.
+function Invoke-Shield360Script([string]$BaseUrl, [string]$Path, [string]$Marker, [hashtable]$Options) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $text = Invoke-RestMethod -Uri "$BaseUrl/$Path`?t=$([DateTime]::UtcNow.Ticks)" -UseBasicParsing
+    if ($text -isnot [string] -or $text -notmatch "function $Marker\b") { throw "$BaseUrl/$Path is not readable. Nothing was changed." }
+    & ([scriptblock]::Create($text)) @Options
+}
+
+# The menu. Returns what to run: 'standard' for the installer in this script, another script of the website as
+# @{ Path; Marker; Options }, or nothing. It runs nothing itself, so that the other script's output reaches the window.
+function Invoke-Shield360Menu([string]$BaseUrl) {
+    $ErrorActionPreference = 'Stop'
+    $BaseUrl = $BaseUrl.TrimEnd('/')
+    if (-not (Test-Shield360Admin)) { throw 'Run this from an elevated (Administrator) PowerShell.' }
+    $state = Get-Shield360State
+    $standard = $state.Standard
+    $advanced = $state.Advanced
+
+    Write-Host ''
+    Write-Host '  Shield360 Endpoint - server setup' -ForegroundColor DarkYellow
+    Write-Host ''
+    if ($standard) { Write-Host "  On this computer: Standard edition $($standard.Version) in $($standard.Folder)" }
+    if ($advanced) { Write-Host "  On this computer: Advanced edition $($advanced.Version) in $($advanced.Folder)" }
+    if (-not $standard -and -not $advanced) { Write-Host '  No Shield360 server is installed on this computer.' }
+    Write-Host ''
+    Write-Host "    1  $(if ($standard) { 'Upgrade' } else { 'Install' }) the Standard edition"
+    Write-Host '       Node.js with a built-in database. The simplest to run.' -ForegroundColor DarkGray
+    Write-Host "    2  $(if ($advanced) { 'Upgrade' } else { 'Install' }) the Advanced edition"
+    Write-Host '       Adds roles, single sign-on, search, detection rules and incidents. Uses PostgreSQL.' -ForegroundColor DarkGray
+    Write-Host '    3  Uninstall the server'
+    Write-Host '    Q  Quit'
+    Write-Host ''
+    $choice = Read-Shield360Answer 'Choose 1, 2, 3 or Q' '^[123q]$' ''
+
+    if ($choice -eq '1') {
+        if ($advanced) {
+            Write-Host '  The Advanced edition is installed here, and a server runs only one edition. Nothing was changed.' -ForegroundColor Yellow
+            Write-Host '  To upgrade it, run this again and choose 2. To replace it, uninstall it first with 3.'
+            return
+        }
+        return 'standard'
+    }
+
+    if ($choice -eq '2') {
+        # After a move to Advanced the Standard folder is kept for a rollback; that must not stop an upgrade.
+        if ($standard -and -not $advanced) {
+            Write-Host '  The Standard edition is installed here. Nothing was changed.' -ForegroundColor Yellow
+            Write-Host "  To keep its endpoints, users and history, move it across: $BaseUrl/advanced/#move"
+            Write-Host '  To start fresh, uninstall it with 3, then run this again and choose 2.'
+            return
+        }
+        $options = @{ BaseUrl = $BaseUrl }
+        if (-not $state.AdvancedSettings) {
+            Write-Host ''
+            Write-Host '  HTTPS keeps passwords private on the network. The certificate is made on this server, so other PCs'
+            Write-Host '  show a warning until they trust it.'
+            $https = (Read-Shield360Answer 'Use HTTPS? (Y/n)' '^(y|yes|n|no)$' 'y') -match '^y'
+            if ($https) { $options.SelfSignedCertificate = $true }
+            $port = if ($https) { '8443' } else { '8080' }
+            do { $number = [int](Read-Shield360Answer "Port [$port]" '^\d{1,5}$' $port) } until ($number -ge 1 -and $number -le 65535)
+            $options.Port = $number
+        }
+        return @{ Path = 'advanced/install.ps1'; Marker = 'Install-Shield360Advanced'; Options = $options }
+    }
+
+    if ($choice -eq '3') {
+        $hasAdvanced = $advanced -or $state.AdvancedSettings
+        if (-not $standard -and -not $hasAdvanced) {
+            Write-Host '  There is no Shield360 server on this computer to uninstall.' -ForegroundColor Yellow
+            Write-Host '  To remove the agent from a PC, use the console: Endpoints > select it > Run > Uninstall agent.'
+            return
+        }
+        $which = if ($standard -and $hasAdvanced) { Read-Shield360Answer 'Uninstall which one? 1 = Standard, 2 = Advanced, Q = quit' '^[12q]$' '' } elseif ($standard) { '1' } else { '2' }
+        # Each uninstaller says what it removes and asks before it changes anything.
+        if ($which -eq '1') { return @{ Path = 'uninstall.ps1'; Marker = 'Uninstall-Shield360Server'; Options = @{} } }
+        if ($which -eq '2') { return @{ Path = 'advanced/uninstall.ps1'; Marker = 'Uninstall-Shield360Advanced'; Options = @{} } }
+    }
+    Write-Host '  Nothing was changed.'
+}
 
 # Everything runs inside a function so that a failure stops the installer
 # without closing the caller's window (this script is usually run through iex).
@@ -152,11 +279,19 @@ function Install-Shield360Server {
     Write-Host ''
 }
 
-$previousPolicy = Get-ExecutionPolicy -Scope Process
-try {
-    Install-Shield360Server -InstallDir $InstallDir -DnsName $DnsName -Port $Port -NoTls $NoTls `
-        -SkipNodeInstall $SkipNodeInstall -BaseUrl $BaseUrl
-} finally {
-    # Put the session's policy back so the caller's window behaves as before.
-    try { Set-ExecutionPolicy -Scope Process -ExecutionPolicy $previousPolicy -Force -ErrorAction Stop } catch { }
+# Options mean the Standard edition, as they always have; so does running where no one can answer.
+$options = @($PSBoundParameters.Keys | Where-Object { $_ -ne 'BaseUrl' })
+$canAsk = [Environment]::UserInteractive -and -not ([Environment]::GetCommandLineArgs() -match '^-noni')
+$choice = if ($options.Count -eq 0 -and $canAsk) { Invoke-Shield360Menu $BaseUrl } else { 'standard' }
+if ($choice -is [hashtable]) {
+    Invoke-Shield360Script $BaseUrl.TrimEnd('/') $choice.Path $choice.Marker $choice.Options
+} elseif ($choice -eq 'standard') {
+    $previousPolicy = Get-ExecutionPolicy -Scope Process
+    try {
+        Install-Shield360Server -InstallDir $InstallDir -DnsName $DnsName -Port $Port -NoTls $NoTls `
+            -SkipNodeInstall $SkipNodeInstall -BaseUrl $BaseUrl
+    } finally {
+        # Put the session's policy back so the caller's window behaves as before.
+        try { Set-ExecutionPolicy -Scope Process -ExecutionPolicy $previousPolicy -Force -ErrorAction Stop } catch { }
+    }
 }
