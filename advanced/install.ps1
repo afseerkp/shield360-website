@@ -116,6 +116,12 @@ function Install-Shield360Advanced {
                 $answer = Ask 'Install PostgreSQL 17 on this server for Shield360? (Y = install it, N = use an existing database)' 'Y'
                 if ($answer -match '^(y|yes)$') { $InstallPostgreSql = $true }
                 Write-Host ''
+            } elseif (Test-Path (Join-Path $env:ProgramData 'Shield360 Server\postgresql-superuser.txt')) {
+                # Set up by an earlier Shield360 installation, with a password nobody was shown: the server
+                # installer signs in with the superuser password it kept, so there is nothing to ask.
+                Write-Host "  PostgreSQL is already here from an earlier Shield360 installation (service $($pgService.Name)); using it."
+                Write-Host ''
+                $InstallPostgreSql = $true
             } else {
                 Write-Host "  PostgreSQL is already installed here (service $($pgService.Name))."
             }
